@@ -183,3 +183,22 @@ def test_github_format_appends_to_github_output(tmp_path: Path, monkeypatch) -> 
     assert "current=1.0.0" in contents
     assert "next=1.0.1" in contents
     assert "count=1" in contents
+
+
+def test_an_upgrade_note_is_not_a_level_and_is_not_counted(tmp_path: Path) -> None:
+    write_pyproject(tmp_path, "1.0.0")
+    write_note(tmp_path / "changelog.d", "+a.patch.md")
+    write_note(tmp_path / "changelog.d", "+b.upgrade.md")
+    payload = json.loads(run_compute_bump(tmp_path).stdout)
+    assert payload["level"] == "patch" and payload["count"] == 1
+
+
+def test_a_release_of_only_upgrade_notes_is_an_error_but_the_pr_check_allows_it(
+    tmp_path: Path,
+) -> None:
+    write_pyproject(tmp_path, "1.0.0")
+    write_note(tmp_path / "changelog.d", "+b.upgrade.md")
+    refused = run_compute_bump(tmp_path)
+    assert refused.returncode == 1 and "only upgrade" in refused.stderr
+    allowed = run_compute_bump(tmp_path, "--allow-notes-only")
+    assert allowed.returncode == 0 and json.loads(allowed.stdout)["level"] == "none"

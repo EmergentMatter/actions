@@ -16,6 +16,10 @@ import tomllib
 from pathlib import Path
 
 LEVELS = ("major", "minor", "patch")
+#: A fragment type that is a note, not a level: it appears in the changelog and never moves the
+#: version. A release made only of these has nothing to release, so `max_level` refuses it unless
+#: the caller (the PR check) says a note alone is acceptable.
+NOTE_ONLY = ("upgrade",)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -28,6 +32,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Version source when --pyproject does not exist (an npm-only repo).",
     )
     parser.add_argument("--format", choices=["github", "json"], default="github")
+    parser.add_argument(
+        "--allow-notes-only",
+        action="store_true",
+        help="Accept a directory of only note-only fragments (the PR check); a release does not.",
+    )
     return parser.parse_args(argv)
 
 
@@ -54,13 +63,14 @@ def read_package_json_version(package_json_path: Path) -> str:
     return version
 
 
-def max_level(notes_dir: Path) -> tuple[str | None, int]:
-    """Return (max level or None if no notes, count of note files)."""
+def max_level(notes_dir: Path, *, allow_notes_only: bool = False) -> tuple[str | None, int]:
+    """Return (max level or None if no notes, count of note files that set a level)."""
     if not notes_dir.is_dir():
         return None, 0
 
     found_levels: list[str] = []
     count = 0
+    notes = 0
     for path in sorted(notes_dir.iterdir()):
         if not path.is_file():
             continue
@@ -84,11 +94,14 @@ def max_level(notes_dir: Path) -> tuple[str | None, int]:
             continue
         if path.suffix != ".md":
             continue
-        count += 1
         # Fragment grammar is <name>.<level>.md: take the part after the
         # last "." before ".md".
         stem = path.stem  # strips ".md"
         level = stem.rsplit(".", 1)[-1]
+        if level in NOTE_ONLY:
+            notes += 1
+            continue
+        count += 1
         if level not in LEVELS:
             print(
                 f"error: unrecognized bump level {level!r} in note file {path.name} "
@@ -99,6 +112,13 @@ def max_level(notes_dir: Path) -> tuple[str | None, int]:
         found_levels.append(level)
 
     if count == 0:
+        if notes and not allow_notes_only:
+            print(
+                f"error: {notes_dir} holds only {'/'.join(NOTE_ONLY)} notes, which do not set a "
+                f"version level; add a {'/'.join(LEVELS)} note to release them.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         return None, 0
 
     for level in LEVELS:  # LEVELS is ordered major, minor, patch: highest first
@@ -157,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         current = read_package_json_version(package_json)
     else:
         current = read_current_version(pyproject)
-    level, count = max_level(Path(args.notes_dir))
+    level, count = max_level(Path(args.notes_dir), allow_notes_only=args.allow_notes_only)
 
     if level is None:
         emit({"level": "none", "current": current, "next": current, "count": 0}, args.format)
