@@ -116,7 +116,8 @@ runs:
         fi
 
         # Only asks "was anything added under notes-dir/?" -- deliberately NOT
-        # the *.major|minor|patch.md grammar. A typo'd level must reach
+        # the *.major|minor|patch.md grammar (`*.upgrade.md` is accepted too: a note
+        # that carries no level). A typo'd level must reach
         # compute_bump.py's "unrecognized bump level" below rather than this
         # step's generic "no note was added", which would send a contributor
         # who DID add a note looking for the wrong problem.
@@ -152,6 +153,7 @@ runs:
         set -euo pipefail
         python3 "${{ github.action_path }}/../scripts/compute_bump.py" \
           --notes-dir "${{ inputs.notes-dir }}" \
+          --allow-notes-only \
           --format json
 
     - name: Report exemption

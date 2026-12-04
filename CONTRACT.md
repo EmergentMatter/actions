@@ -38,6 +38,9 @@ Reads pending note files, returns the release that should be cut.
 - Standard semver, with **no special handling below 1.0**: a major bump on `0.4.2` produces
   `1.0.0`. (V2)
 - Unknown/unparseable fragment type → **exit 1 with a loud message**. Never guess. (V3)
+- `+<hex>.upgrade.md` is a note, not a level: it goes into the changelog like any fragment, never
+  moves the version and is not counted. A directory holding only `upgrade` notes is **exit 1**
+  (nothing sets a level), except with `--allow-notes-only`, which the PR changelog check passes.
 - No notes at all → `level=none`, exit 0. The caller stops; this is not an error.
 - Current version is read from `[project] version` in pyproject via `tomllib`. When `--pyproject`
   does not exist but `--package-json` (default `package.json`) does, it is read from that file's
