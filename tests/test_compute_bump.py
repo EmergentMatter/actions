@@ -202,3 +202,11 @@ def test_a_release_of_only_upgrade_notes_is_an_error_but_the_pr_check_allows_it(
     assert refused.returncode == 1 and "only upgrade" in refused.stderr
     allowed = run_compute_bump(tmp_path, "--allow-notes-only")
     assert allowed.returncode == 0 and json.loads(allowed.stdout)["level"] == "none"
+
+
+def test_a_minor_note_beside_an_upgrade_note_releases_a_minor(tmp_path: Path) -> None:
+    write_pyproject(tmp_path, "1.2.3")
+    write_note(tmp_path / "changelog.d", "+a.minor.md")
+    write_note(tmp_path / "changelog.d", "+b.upgrade.md")
+    payload = json.loads(run_compute_bump(tmp_path).stdout)
+    assert payload["level"] == "minor" and payload["next"] == "1.3.0"
